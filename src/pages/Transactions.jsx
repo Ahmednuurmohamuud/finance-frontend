@@ -1,6 +1,7 @@
 // src/pages/Transactions.jsx
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Plus, Eye, Edit2, Trash2, Download, RefreshCcw, AlertCircle, Info, Undo2, Archive, Check, X, Search, Filter, ChevronDown, ChevronUp } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import toast from "react-hot-toast";
 
@@ -11,12 +12,13 @@ const typeMap = {
 };
 
 export default function Transactions() {
+  const [searchParams] = useSearchParams();
   const [transactions, setTransactions] = useState([]);
   const [deletedTransactions, setDeletedTransactions] = useState([]);
   const [showDeleted, setShowDeleted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [openModal, setOpenModal] = useState(null);
+  const [openModal, setOpenModal] = useState(() => searchParams.get("new") === "1" ? "add" : null);
   const [selected, setSelected] = useState(null);
   const [alert, setAlert] = useState({ show: false, message: "", type: "" });
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null, transaction: null });
@@ -74,7 +76,7 @@ export default function Transactions() {
 
         await fetchTransactions();
         setAccounts(Array.isArray(accRes.data) ? accRes.data : accRes.data.results || []);
-        setCategories(Array.isArray(catRes.data) ? accRes.data : catRes.data.results || []);
+        setCategories(Array.isArray(catRes.data) ? catRes.data : catRes.data.results || []);
         setCurrencies(Array.isArray(curRes.data) ? curRes.data : curRes.data.results || []);
       } catch (err) {
         console.error(err);

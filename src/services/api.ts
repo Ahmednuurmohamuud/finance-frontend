@@ -1,10 +1,15 @@
 // src/service/api.js
 import axios from "axios";
 
-// Create an Axios instance
+const apiBaseUrl = import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? "http://localhost:8000/api"
+    : "https://finance-backend.up.railway.app/api");
+
+export const backendUrl = apiBaseUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
+
 const api = axios.create({
-  // baseURL: "http://localhost:8000/api", // Local
-  baseURL: "https://finance-backend.up.railway.app/api", // Production
+  baseURL: apiBaseUrl,
   headers: {
     "Content-Type": "application/json",
   },

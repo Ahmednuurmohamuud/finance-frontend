@@ -1,16 +1,12 @@
 
 import React, { useState, useEffect } from "react";
-import api from "../services/api";
+import api, { backendUrl } from "../services/api";
 
 // Helper to get absolute photo URL
 const getPhotoUrl = (photo) => {
     if (!photo) return null;
-    // If already absolute (starts with http), return as is
-    if (/^https?:\/\//.test(photo)) return photo;
-    // Otherwise, prepend backend base URL
-    const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-    // Remove trailing slash from BASE_URL and leading slash from photo
-    return `${BASE_URL.replace(/\/$/, "")}/${photo.replace(/^\//, "")}`;
+    if (/^(https?:|blob:)/.test(photo)) return photo;
+    return `${backendUrl}/${photo.replace(/^\//, "")}`;
 };
 
 export default function Settings() {

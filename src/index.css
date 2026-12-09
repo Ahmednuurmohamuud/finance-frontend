@@ -1,7 +1,34 @@
-
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
+﻿@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
-body{
-  font-family: outfit;
+@theme {
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --color-indigo-50: #eaf7f0;
+  --color-indigo-100: #dbf1e6;
+  --color-indigo-200: #b9e5d2;
+  --color-indigo-300: #91d3b8;
+  --color-indigo-400: #5cb795;
+  --color-indigo-500: #268569;
+  --color-indigo-600: #167356;
+  --color-indigo-700: #115e47;
+  --color-indigo-800: #104a39;
+  --color-indigo-900: #10392e;
 }
+
+:root {
+  --ft-ink: #112c23;
+  --ft-muted: #536b61;
+  --ft-bg: #f3f7f5;
+  --ft-line: #dce7e1;
+  --ft-accent: #136e52;
+  --ft-mint: #a8ebcb;
+  --ft-side: #102d25;
+  --ft-heading: "Manrope", "DM Sans", system-ui, sans-serif;
+  color: var(--ft-ink);
+  background: var(--ft-bg);
+}
+
+body { margin: 0; font-family: var(--font-sans); }
+:where(button, a, input, select, textarea):focus-visible { outline: 2px solid #258b68; outline-offset: 3px; }
+button:not(:disabled) { cursor: pointer; }
+::selection { background: #b8eed4; color: #10392e; }

@@ -1,6 +1,6 @@
 // src/pages/Login.jsx
 import React, { useState, useContext } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../services/AuthContext";
 import toast from "react-hot-toast";
 import { GoogleLogin } from "@react-oauth/google";
@@ -22,6 +22,8 @@ export default function Login() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const destination = state?.returnTo?.startsWith("/accounts?") ? state.returnTo : "/dashboard";
 
   const handleChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -45,7 +47,7 @@ export default function Login() {
         });
       } else {
         toast.success(res.message || "Login successful!");
-        navigate("/dashboard");
+        navigate(destination);
       }
     } catch (err) {
       const detail = err.response?.data?.detail || "Login failed";
@@ -71,7 +73,7 @@ export default function Login() {
     try {
       const message = await verifyOtp(otpPending.user_id, otp);
       toast.success(message);
-      navigate("/dashboard");
+      navigate(destination);
     } catch (err) {
       setError(err.response?.data?.detail || "OTP verification failed");
     } finally {
@@ -90,7 +92,7 @@ export default function Login() {
       // ✅ Google users are always verified now
       if (res.user) {
         toast.success("Logged in with Google!");
-        navigate("/dashboard");
+        navigate(destination);
       } else {
         toast.error("Google login failed: no user data returned");
       }

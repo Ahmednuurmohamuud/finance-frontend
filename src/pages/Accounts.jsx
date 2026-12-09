@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { Plus, Eye, Trash2, Wallet, Banknote, PiggyBank, CreditCard, TrendingUp, MoreVertical, Edit, Loader } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import toast from "react-hot-toast";
 
 export default function Accounts() {
+  const [searchParams] = useSearchParams();
+  const institution = searchParams.get("institution") || "";
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [openModal, setOpenModal] = useState(null);
+  const [openModal, setOpenModal] = useState(() => searchParams.get("new") === "1" ? "add" : null);
   const [selected, setSelected] = useState(null);
   const [formLoading, setFormLoading] = useState(false);
 
@@ -327,7 +330,8 @@ export default function Accounts() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Account Name</label>
                     <input
                       name="name"
-                      placeholder="e.g., Chase Checking"
+                      placeholder="e.g., Checking account"
+                      defaultValue={institution}
                       required
                       className="w-full border border-gray-300 px-4 py-3 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
                     />

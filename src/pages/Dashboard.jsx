@@ -1,356 +1,167 @@
-import React, { useEffect, useState, useContext } from "react";
+﻿import { useContext, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleDollarSign, Landmark, Plus, Wallet } from "lucide-react";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AuthContext } from "../services/AuthContext";
-import toast, { Toaster } from "react-hot-toast";
 import api from "../services/api";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-} from "recharts";
 
-const COLORS = ["#3B82F6", "#22C55E", "#FACC15", "#F97316", "#A855F7", "#EF4444"];
+const chartColors = ["#187b5e", "#55b693", "#a1d9c3", "#a7aadd", "#e6bd6a"];
+const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "short" });
+const activityDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const number = (value) => Number(value) || 0;
+export const money = (amount, currency = "USD") => new Intl.NumberFormat(undefined, {
+  style: "currency", currency, currencyDisplay: currency === "USD" ? "narrowSymbol" : "code",
+}).format(amount);
+
+async function list(path, signal) {
+  const items = [];
+  let params;
+  do {
+    const { data } = await api.get(path, { params, signal });
+    if (Array.isArray(data)) return data;
+    items.push(...(data.results || []));
+    params = data.next ? new URL(data.next, window.location.origin).searchParams : null;
+  } while (params);
+  return items;
+}
+
+function monthsFor(count) {
+  const now = new Date();
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - count + index + 1, 1);
+    return { key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`, month: monthFormatter.format(date), income: 0, expense: 0 };
+  });
+}
+
+export function CashFlowChart({ data, currency = "USD", id = "overview" }) {
+  return <div className="ft-chart" aria-label="Income and spending chart">
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+      <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+        <defs>
+          <linearGradient id={`flow-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#65c9a4" stopOpacity={0.46} /><stop offset="100%" stopColor="#65c9a4" stopOpacity={0.04} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} stroke="#e6eeea" strokeDasharray="4 4" />
+        <XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: "#62766d", fontSize: 11 }} minTickGap={15} />
+        <YAxis width={47} tickLine={false} axisLine={false} tick={{ fill: "#62766d", fontSize: 11 }} tickFormatter={(value) => Intl.NumberFormat(undefined, { notation: "compact" }).format(value)} />
+        <Tooltip formatter={(value) => money(value, currency)} contentStyle={{ borderRadius: 12, borderColor: "#dfe9e4" }} />
+        <Area type="monotone" dataKey="income" name="Income" stroke="#087b58" strokeWidth={2.5} fill={`url(#flow-${id})`} />
+        <Area type="monotone" dataKey="expense" name="Spending" stroke="#8b8cc6" strokeWidth={2} fill="transparent" />
+      </AreaChart>
+    </ResponsiveContainer>
+  </div>;
+}
+
+export function CashFlowLegend() {
+  return <div className="ft-legend"><span><i />Income</span><span><i />Spending</span></div>;
+}
+
+function PanelHead({ title, detail, action, to }) {
+  return <div className="ft-panel-head"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div>
+    {to && <Link className="ft-text-link" to={to}>{action}<ArrowRight size={15} /></Link>}</div>;
+}
+
+function Empty({ children }) {
+  return <div className="ft-empty">{children}</div>;
+}
 
 export default function Dashboard() {
   const { user } = useContext(AuthContext);
-  const [transactions, setTransactions] = useState([]);
-  const [accounts, setAccounts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [budgets, setBudgets] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showToast, setShowToast] = useState(true);
-
-  // Toast welcome once, 3 seconds duration
-  useEffect(() => {
-    if (user && showToast) {
-      toast.success(`Welcome back, ${user.username}!`, {
-        duration: 2000,
-        position: "top-right",
-        style: {
-          background: '#1F2937',
-          color: '#fff',
-        }
-      });
-      setShowToast(false);
-    }
-  }, [user, showToast]);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [period, setPeriod] = useState(6);
+  const [selectedCurrency, setSelectedCurrency] = useState("");
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [txRes, accRes, catRes, budgetRes] = await Promise.all([
-          api.get("/transactions/"),
-          api.get("/accounts/"),
-          api.get("/categories/"),
-          api.get("/budgets/"),
-        ]);
+    const controller = new AbortController();
+    Promise.all(["transactions", "accounts", "categories", "budgets"].map((path) => list(`/${path}/`, controller.signal)))
+      .then(([transactions, accounts, categories, budgets]) => setData({ transactions, accounts, categories, budgets }))
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [attempt]);
 
-        setTransactions(txRes.data.results);
-        setAccounts(accRes.data.results);
-        setCategories(catRes.data.results);
-        setBudgets(budgetRes.data.results);
-      } catch (error) {
-        console.error("Error fetching dashboard data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, []);
-
-  // Maps for easy lookup
-  const accountMap = accounts.reduce((acc, a) => {
-    acc[a.id] = a.name;
-    return acc;
-  }, {});
-
-  const categoryMap = categories.reduce((acc, c) => {
-    acc[c.id] = c.name;
-    return acc;
-  }, {});
-
-  // Prepare chart data
-  const incomeExpensesData = [];
-  const spendingCategoriesData = [];
-  const categoryTotals = {};
-
-  transactions.forEach((tx) => {
-    const month = new Date(tx.transaction_date).toLocaleString("default", { month: "short" });
-    let monthObj = incomeExpensesData.find((d) => d.month === month);
-    if (!monthObj) {
-      monthObj = { month, income: 0, expenses: 0 };
-      incomeExpensesData.push(monthObj);
+  const preferred = user.preferred_currency || "USD";
+  const currency = selectedCurrency || preferred;
+  const currencies = [...new Set([preferred, ...(data?.accounts || []).map((account) => account.currency).filter(Boolean)])];
+  const accounts = (data?.accounts || []).filter((account) => account.currency === currency);
+  const transactions = data?.transactions || [];
+  const categories = Object.fromEntries((data?.categories || []).map((row) => [row.id, row.name]));
+  const accountNames = Object.fromEntries((data?.accounts || []).map((row) => [row.id, row.name]));
+  const cashFlow = monthsFor(period);
+  const monthMap = new Map(cashFlow.map((month) => [month.key, month]));
+  const breakdown = {};
+  for (const tx of transactions) {
+    const month = monthMap.get(tx.transaction_date.slice(0, 7));
+    if (!month || tx.currency !== currency) continue;
+    if (tx.type === "Income") month.income += number(tx.amount);
+    if (tx.type === "Expense") {
+      month.expense += number(tx.amount);
+      const name = categories[tx.category] || "Uncategorized";
+      breakdown[name] = (breakdown[name] || 0) + number(tx.amount);
     }
-    if (tx.type === "Income") monthObj.income += parseFloat(tx.amount);
-    if (tx.type === "Expense") monthObj.expenses += parseFloat(tx.amount);
-
-    if (tx.type === "Expense" && tx.category) {
-      const name = categoryMap[tx.category] || "Unknown";
-      if (!categoryTotals[name]) categoryTotals[name] = 0;
-      categoryTotals[name] += parseFloat(tx.amount);
-    }
-  });
-
-  for (const [name, value] of Object.entries(categoryTotals)) {
-    spendingCategoriesData.push({ name, value });
   }
+  const spending = Object.entries(breakdown).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+  const income = cashFlow.reduce((sum, row) => sum + row.income, 0);
+  const expense = cashFlow.reduce((sum, row) => sum + row.expense, 0);
+  const balance = accounts.reduce((sum, row) => sum + number(row.balance), 0);
+  const displayName = user.first_name || user.username;
 
-  if (loading) return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="animate-pulse flex flex-col items-center">
-        <div className="rounded-full bg-indigo-200 h-12 w-12 mb-4"></div>
-        <div className="h-4 bg-gray-300 rounded w-32"></div>
+  return <div className="ft-page ft-dashboard">
+    <div className="ft-page-heading">
+      <div><h1>Overview</h1><p>Welcome back, {displayName}. Here’s where your money stands.</p></div>
+      <div className="ft-heading-actions">
+        <label className="ft-select"><Wallet size={16} /><select aria-label="Dashboard currency" value={currency} onChange={(e) => setSelectedCurrency(e.target.value)}>{currencies.map((code) => <option key={code}>{code}</option>)}</select><ChevronDown size={14} /></label>
+        <Link to="/transactions?new=1" className="ft-button ft-button-primary"><Plus size={17} /> New transaction</Link>
       </div>
     </div>
-  );
-
-  return (
-    <div className="p-6 space-y-8 bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
-      <Toaster />
-
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-gray-800">Dashboard</h1>
-        <div className="flex items-center space-x-3 bg-white py-2 px-4 rounded-xl shadow-sm">
-          <div className="h-10 w-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-semibold">
-            {user?.username?.charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <p className="text-sm font-medium text-gray-700">{user?.username}</p>
-            <p className="text-xs text-gray-500">Welcome back!</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Top Row */}
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Income vs Expenses */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100 transition-all hover:shadow-xl">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-gray-800">Income vs Expenses</h2>
-            <div className="flex space-x-2">
-              <div className="flex items-center">
-                <div className="w-3 h-3 rounded-full bg-green-500 mr-1"></div>
-                <span className="text-xs text-gray-600">Income</span>
-              </div>
-              <div className="flex items-center">
-                <div className="w-3 h-3 rounded-full bg-red-500 mr-1"></div>
-                <span className="text-xs text-gray-600">Expenses</span>
-              </div>
-            </div>
-          </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={incomeExpensesData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-              <XAxis dataKey="month" stroke="#6b7280" />
-              <YAxis stroke="#6b7280" />
-              <Tooltip 
-                contentStyle={{ 
-                  borderRadius: '8px', 
-                  border: '1px solid #e5e7eb',
-                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
-                }} 
-              />
-              <Line 
-                type="monotone" 
-                dataKey="income" 
-                stroke="#22c55e" 
-                strokeWidth={3} 
-                dot={{ r: 4, fill: '#22c55e' }}
-                activeDot={{ r: 6, fill: '#16a34a' }}
-              />
-              <Line 
-                type="monotone" 
-                dataKey="expenses" 
-                stroke="#ef4444" 
-                strokeWidth={3} 
-                dot={{ r: 4, fill: '#ef4444' }}
-                activeDot={{ r: 6, fill: '#dc2626' }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Account Balances */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100 transition-all hover:shadow-xl">
-          <h2 className="text-xl font-semibold text-gray-800 mb-6">Account Balances</h2>
-          <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={accounts}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-              <XAxis dataKey="name" stroke="#6b7280" />
-              <YAxis stroke="#6b7280" />
-              <Tooltip 
-                contentStyle={{ 
-                  borderRadius: '8px', 
-                  border: '1px solid #e5e7eb',
-                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
-                }} 
-                formatter={(value) => [`$${value.toLocaleString()}`, 'Balance']}
-              />
-              <Bar 
-                dataKey="balance" 
-                fill="#3b82f6" 
-                radius={[6, 6, 0, 0]} 
-              />
-            </BarChart>
-          </ResponsiveContainer>
-          <div className="mt-6 grid grid-cols-2 gap-4">
-            {accounts.map((acc) => (
-              <div key={acc.id} className="p-4 rounded-xl border border-gray-200 flex justify-between items-center bg-gradient-to-r from-gray-50 to-white hover:from-blue-50 hover:to-white transition-all">
-                <span className="text-gray-700 font-medium">{acc.name}</span>
-                <span className="font-bold text-gray-800">${parseFloat(acc.balance).toLocaleString()}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Middle Row */}
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Spending Categories */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100 transition-all hover:shadow-xl">
-          <h2 className="text-xl font-semibold text-gray-800 mb-6">Spending Categories</h2>
-          <div className="flex items-center justify-center">
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={spendingCategoriesData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                  labelLine={false}
-                >
-                  {spendingCategoriesData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  formatter={(value) => [`$${value.toLocaleString()}`, 'Amount']}
-                  contentStyle={{ 
-                    borderRadius: '8px', 
-                    border: '1px solid #e5e7eb',
-                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
-                  }} 
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Budget Overview */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100 transition-all hover:shadow-xl">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-gray-800">Budget Overview</h2>
-            {/* <button className="text-sm bg-indigo-100 text-indigo-700 hover:bg-indigo-200 py-1 px-3 rounded-lg transition-colors">
-              Manage
-            </button> */}
-          </div>
-          <div className="space-y-6">
-            {budgets.map((b) => {
-              const percent = Math.round((b.used_amount / b.amount) * 100) || 0;
-              const progressColor = percent > 90 ? 'bg-red-500' : percent > 75 ? 'bg-yellow-500' : 'bg-green-500';
-              
-              return (
-                <div key={b.id} className="p-4 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors">
-                  <div className="flex justify-between text-sm mb-2">
-                    <span className="text-gray-700 font-medium">{b.category?.name || "Unknown"}</span>
-                    <span className="font-medium text-gray-800">
-                      ${b.used_amount || 0} / ${b.amount}
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2.5 mb-1">
-                    <div
-                      className={`h-2.5 rounded-full ${progressColor} transition-all`}
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-gray-500">{percent}% spent</span>
-                    <span className="text-gray-600">
-                      ${b.amount - (b.used_amount || 0)} remaining
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {budgets.length === 0 && (
-            <div className="text-center py-8 text-gray-500">
-              <p>No budgets set up yet</p>
-              {/* <button className="mt-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-xl hover:opacity-90 transition-all font-medium">
-                Create Budget
-              </button> */}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Recent Transactions */}
-      <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100 transition-all hover:shadow-xl">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-semibold text-gray-800">Recent Transactions</h2>
-          <button className="text-indigo-600 hover:text-indigo-800 font-medium transition-colors">
-            View All →
-          </button>
-        </div>
-        <div className="divide-y divide-gray-100">
-          {transactions.slice(0, 10).map((t, i) => (
-            <div
-              key={i}
-              className="flex justify-between items-center py-4 hover:bg-gray-50 px-2 rounded-lg transition-all"
-            >
-              <div className="flex items-center">
-                <div className={`p-3 rounded-lg mr-4 ${parseFloat(t.amount) > 0 ? 'bg-green-100' : 'bg-red-100'}`}>
-                  {parseFloat(t.amount) > 0 ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                    </svg>
-                  ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m0 0l-4-4m4 4l4-4" />
-                    </svg>
-                  )}
-                </div>
-                <div>
-                  <p className="font-medium text-gray-800">{t.description || "No description"}</p>
-                  <p className="text-sm text-gray-500">
-                    {categoryMap[t.category] || "No Category"} • {accountMap[t.account] || "Unknown Account"}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p
-                  className={`font-bold ${
-                    parseFloat(t.amount) > 0 ? "text-green-600" : "text-red-600"
-                  }`}
-                >
-                  {parseFloat(t.amount) > 0 ? "+" : ""}
-                  ${parseFloat(t.amount).toFixed(2)}
-                </p>
-                <p className="text-sm text-gray-400">{new Date(t.transaction_date).toLocaleDateString()}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-        {transactions.length === 0 && (
-          <div className="text-center py-8 text-gray-500">
-            <p>No transactions yet</p>
-          </div>
-        )}
-      </div>
+    {error && <div className="ft-error" role="alert">Your overview couldn’t be loaded. <button onClick={() => { setError(false); setAttempt(attempt + 1); }}>Try again</button></div>}
+    <div className="ft-metrics" aria-busy={!data && !error}>
+      <div className="ft-metric ft-metric-featured"><div><span>Total balance</span><Wallet size={20} /></div><strong>{data ? money(balance, currency) : "—"}</strong><small>{data ? `${accounts.length} ${accounts.length === 1 ? "account" : "accounts"} · ${currency}` : currency}</small></div>
+      <div className="ft-metric"><div><span>Income</span><i className="ft-icon-mint"><ArrowDownLeft size={20} /></i></div><strong>{data ? money(income, currency) : "—"}</strong><small>Past {period} months</small></div>
+      <div className="ft-metric"><div><span>Spending</span><i className="ft-icon-lilac"><ArrowUpRight size={20} /></i></div><strong>{data ? money(expense, currency) : "—"}</strong><small>Past {period} months</small></div>
     </div>
-  );
+    <div className="ft-dashboard-grid">
+      <section className="ft-panel ft-flow-panel">
+        <div className="ft-panel-head"><div><h2>Cash flow</h2><p>Income and spending over time</p></div>
+          <label className="ft-select"><CalendarDays size={15} /><select aria-label="Cash flow period" value={period} onChange={(e) => setPeriod(Number(e.target.value))}><option value={3}>3 months</option><option value={6}>6 months</option><option value={12}>12 months</option></select><ChevronDown size={14} /></label>
+        </div>
+        <CashFlowLegend /><CashFlowChart data={cashFlow} currency={currency} />
+        {data && !income && !expense && <p className="ft-chart-caption">No income or spending recorded for this period.</p>}
+      </section>
+      <section className="ft-panel ft-spending-panel">
+        <PanelHead title="Spending breakdown" detail="Expenses by category" />
+        {spending.length ? <>
+          <div className="ft-donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={spending} dataKey="value" nameKey="name" innerRadius="61%" outerRadius="91%" paddingAngle={spending.length > 1 ? 3 : 0}>{spending.map((item, index) => <Cell key={item.name} fill={chartColors[index % chartColors.length]} />)}</Pie><Tooltip formatter={(value) => money(value, currency)} /></PieChart></ResponsiveContainer><div><small>Total spending</small><strong>{money(expense, currency)}</strong></div></div>
+          <ul className="ft-category-list">{spending.map((item, index) => <li key={item.name}><i style={{ background: chartColors[index % chartColors.length] }} /><span>{item.name}</span><strong>{money(item.value, currency)}</strong></li>)}</ul>
+        </> : <Empty><ChartNoAxesCombined size={23} /><p>{data ? "Your expense categories will appear here." : "Loading spending breakdown…"}</p></Empty>}
+      </section>
+      <section className="ft-panel ft-activity-panel">
+        <PanelHead title="Recent transactions" detail="Your latest activity across accounts" action="View all" to="/transactions" />
+        {transactions.length ? <ul className="ft-activity">{transactions.slice(0, 10).map((item) => {
+          const Icon = item.type === "Income" ? ArrowDownLeft : item.type === "Expense" ? ArrowUpRight : ArrowLeftRight;
+          const sign = item.type === "Income" ? "+" : item.type === "Expense" ? "−" : "";
+          return <li key={item.id}><i className={item.type === "Income" ? "ft-icon-mint" : "ft-icon-lilac"}><Icon size={18} /></i><div><strong>{item.description || item.type}</strong><small>{categories[item.category] || "Uncategorized"} · {accountNames[item.account] || "Account"}</small></div><div><strong>{sign}{money(number(item.amount), item.currency || preferred)}</strong><small>{activityDate.format(new Date(`${item.transaction_date.slice(0, 10)}T12:00:00`))}</small></div></li>;
+        })}</ul> : <Empty><ArrowLeftRight size={23} /><p>{data ? "No transactions yet." : "Loading transactions…"}</p>{data && <Link className="ft-text-link" to="/transactions?new=1">Add a transaction <ArrowRight size={15} /></Link>}</Empty>}
+      </section>
+      <section className="ft-panel">
+        <PanelHead title="Accounts" detail={`Balances in ${currency}`} action="Manage" to="/accounts" />
+        {accounts.length ? <>
+          <div className="ft-account-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={accounts.map((row) => ({ ...row, balance: number(row.balance) }))}><XAxis dataKey="name" hide /><YAxis hide /><Tooltip formatter={(value) => [money(value, currency), "Balance"]} /><Bar dataKey="balance" fill="#59b995" radius={[5, 5, 0, 0]} maxBarSize={34} /></BarChart></ResponsiveContainer></div>
+          <ul className="ft-category-list">{accounts.map((item) => <li key={item.id}><Wallet size={16} /><span>{item.name}</span><strong>{money(number(item.balance), currency)}</strong></li>)}</ul>
+        </> : <Empty><Wallet size={23} /><p>{data ? "No accounts in this currency." : "Loading accounts…"}</p>{data && <Link className="ft-text-link" to="/accounts">Manage accounts <ArrowRight size={15} /></Link>}</Empty>}
+      </section>
+      <section className="ft-panel">
+        <PanelHead title="Budget overview" detail="Progress toward your spending limits" action="Manage" to="/budgets" />
+        {data?.budgets.length ? <div className="ft-budget-list">{data.budgets.map((item) => {
+          const amount = number(item.amount);
+          const spent = number(item.total_spent ?? item.spent_amount);
+          const percent = amount > 0 ? Math.round(spent / amount * 100) : 0;
+          return <div key={item.id}><div><strong>{item.category_name || categories[item.category] || "Budget"}</strong><span>{money(spent, item.currency || preferred)} / {money(amount, item.currency || preferred)}</span></div><progress value={Math.max(0, Math.min(100, percent))} max={100} aria-label="Budget used" /><small>{percent}% spent</small></div>;
+        })}</div> : <Empty><CircleDollarSign size={23} /><p>{data ? "No budgets yet." : "Loading budgets…"}</p>{data && <Link className="ft-text-link" to="/budgets">Set a budget <ArrowRight size={15} /></Link>}</Empty>}
+      </section>
+      <section className="ft-panel ft-bank-promo"><span className="ft-icon-mint"><Landmark size={23} /></span><h2>Somali banking</h2><p>Browse financial institutions and find out how to track a bank account manually.</p><Link className="ft-text-link" to="/banks">Explore the directory <ArrowRight size={15} /></Link></section>
+    </div>
+  </div>;
 }

@@ -1,9 +1,9 @@
-import React from "react";
-import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider } from "./services/AuthContext";
+import { useContext } from "react";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
+import { AuthContext, AuthProvider } from "./services/AuthContext";
 import PrivateRoute from "./components/PrivateRoute";
 import Navbar from "./components/Navbar";
-import Footer from "./components/Footer";
+import Banks from "./pages/Banks";
 import Transactions from "./pages/Transactions";
 import Accounts from "./pages/Accounts";
 import Home from "./pages/home";
@@ -31,15 +31,29 @@ import './index.css';
 import './App.css';   
 
 
+function Shell({ children }) {
+  const { user } = useContext(AuthContext);
+  const { pathname } = useLocation();
+  const standalone = ["/", "/banks", "/dashboard"].includes(pathname);
+  return (
+    <div className={user ? "ft-shell ft-workspace" : "ft-shell"}>
+      <a className="ft-skip" href="#main-content">Skip to content</a>
+      <Navbar key={user?.id || "public"} />
+      <main id="main-content" className={standalone ? "ft-main" : user ? "ft-main ft-legacy" : "ft-main ft-auth"}>
+        {children}
+      </main>
+    </div>
+  );
+}
+
 function App() {
   return (
     <AuthProvider>
       <Router>
-        <div className="flex flex-col min-h-screen">
-          <main className="flex-grow p-4 bg-gray-50">
-            <Navbar />
+        <Shell>
             <Routes>
               <Route path="/" element={<Home />} />
+              <Route path="/banks" element={<Banks />} />
               <Route
                 path="/dashboard"
                 element={
@@ -132,9 +146,7 @@ function App() {
                 }
               />
             </Routes>
-          </main>
-          <Footer />
-        </div>
+        </Shell>
         <Toaster position="top-right" reverseOrder={false} /> {/* ⭐ Halkaan ku dar */}
       </Router>
     </AuthProvider>
